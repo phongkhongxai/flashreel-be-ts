@@ -24,4 +24,6 @@ export const envValidationSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.number().integer().positive().default(3600),
   JWT_REFRESH_EXPIRES_IN: Joi.number().integer().positive().default(360000),
+  CHAT_ENABLED: Joi.string().valid('true', 'false').default('false'),
+  CHAT_ALLOWED_USER_IDS: Joi.string().allow('').optional(),
 }).unknown(true);

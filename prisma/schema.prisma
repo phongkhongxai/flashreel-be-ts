@@ -158,3 +158,172 @@ model VideoComment {
   @@index([videoId, createdAt, id], map: "idx_videos_comments_cursor")
   @@map("video_comments")
 }
+
+enum ChatConversationStatus {
+  DRAFT
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ChatMessageType {
+  TEXT
+  REEL
+  IMAGE
+  VIDEO
+}
+
+enum ChatPrivacy {
+  EVERYONE
+  MUTUAL_FOLLOWS
+  NOBODY
+}
+
+model ChatConversation {
+  id            String                 @id @default(uuid()) @db.VarChar(36)
+  userLowId     String                 @map("user_low_id") @db.VarChar(36)
+  userHighId    String                 @map("user_high_id") @db.VarChar(36)
+  initiatedById String                 @map("initiated_by_id") @db.VarChar(36)
+  status        ChatConversationStatus @default(DRAFT)
+  lastSequence  Int                    @default(0) @map("last_sequence")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt     DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@unique([userLowId, userHighId])
+  @@index([userLowId, updatedAt])
+  @@index([userHighId, updatedAt])
+  @@map("chat_conversations")
+}
+
+model ChatMember {
+  conversationId String   @map("conversation_id") @db.VarChar(36)
+  userId         String   @map("user_id") @db.VarChar(36)
+  lastReadSeq    Int      @default(0) @map("last_read_seq")
+  muted          Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(6)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("chat_members")
+}
+
+model ChatMessage {
+  id              String          @id @default(uuid()) @db.VarChar(36)
+  conversationId  String          @map("conversation_id") @db.VarChar(36)
+  senderId        String          @map("sender_id") @db.VarChar(36)
+  clientMessageId String          @map("client_message_id") @db.VarChar(36)
+  sequence        Int
+  type            ChatMessageType
+  content         String?         @db.VarChar(2000)
+  videoId         String?         @map("video_id") @db.VarChar(36)
+  attachmentId    String?         @map("attachment_id") @db.VarChar(36)
+  replyToId       String?         @map("reply_to_id") @db.VarChar(36)
+  revokedAt       DateTime?       @map("revoked_at") @db.DateTime(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.DateTime(6)
+  payloadHash     String          @map("payload_hash") @db.Char(64)
+  isRequest       Boolean         @default(false) @map("is_request")
+  hiddenFor       ChatHiddenMessage[]
+  reactions       ChatReaction[]
+
+  @@unique([senderId, clientMessageId])
+  @@unique([conversationId, sequence])
+  @@index([conversationId, createdAt])
+  @@index([senderId, isRequest, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatHiddenMessage {
+  messageId String @map("message_id") @db.VarChar(36)
+  userId    String @map("user_id") @db.VarChar(36)
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@map("chat_hidden_messages")
+}
+
+model ChatReaction {
+  messageId String   @map("message_id") @db.VarChar(36)
+  userId    String   @map("user_id") @db.VarChar(36)
+  emoji     String   @db.VarChar(32)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(6)
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@map("chat_reactions")
+}
+
+model ChatSetting {
+  userId  String      @id @map("user_id") @db.VarChar(36)
+  privacy ChatPrivacy @default(EVERYONE)
+
+  @@map("chat_settings")
+}
+
+model ChatBlock {
+  blockerId String   @map("blocker_id") @db.VarChar(36)
+  blockedId String   @map("blocked_id") @db.VarChar(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
+
+  @@id([blockerId, blockedId])
+  @@map("chat_blocks")
+}
+
+model ChatEvent {
+  id             BigInt
+  userId         String   @map("user_id") @db.VarChar(36)
+  conversationId String   @map("conversation_id") @db.VarChar(36)
+  type           String   @db.VarChar(50)
+  messageId      String?  @map("message_id") @db.VarChar(36)
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  pushMessageId  String?  @map("push_message_id") @db.VarChar(36)
+  pushAttempts   Int      @default(0) @map("push_attempts")
+  pushAfter      DateTime? @map("push_after") @db.DateTime(6)
+
+  @@id([userId, id])
+  @@index([createdAt])
+  @@index([pushAfter])
+  @@map("chat_events")
+}
+
+model ChatEventCounter {
+  userId   String @id @map("user_id") @db.VarChar(36)
+  sequence BigInt @default(0)
+
+  @@map("chat_event_counters")
+}
+
+model ChatAttachment {
+  id             String   @id @db.VarChar(36)
+  ownerId        String   @map("owner_id") @db.VarChar(36)
+  conversationId String   @map("conversation_id") @db.VarChar(36)
+  storageKey     String   @map("storage_key") @db.VarChar(1000)
+  contentType    String   @map("content_type") @db.VarChar(100)
+  size           Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(6)
+
+  @@index([ownerId, createdAt])
+  @@map("chat_attachments")
+}
+
+model ChatPushDevice {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    String   @map("user_id") @db.VarChar(36)
+  kind      String   @db.VarChar(20)
+  endpoint  String   @db.Text
+  keys      Json?
+  endpointHash String @unique @map("endpoint_hash") @db.Char(64)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@index([userId])
+  @@map("chat_push_devices")
+}
+
+model ChatPushDelivery {
+  messageId String @map("message_id") @db.VarChar(36)
+  deviceId  String @map("device_id") @db.VarChar(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
+
+  @@id([messageId, deviceId])
+  @@index([createdAt])
+  @@map("chat_push_deliveries")
+}

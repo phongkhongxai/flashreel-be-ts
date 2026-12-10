@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Param,
   Post,
   Put,
@@ -30,6 +31,14 @@ export class UsersController {
     @Body() body: RegistrationDto,
   ) {
     return { code: 1000, result: await this.users.register(body) };
+  }
+  @Get(':userId/avatar')
+  @UseGuards(AccessGuard)
+  @ApiBearerAuth('access-token')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async avatar(@Param('userId') id: string) {
+    return this.users.avatar(id);
   }
   @ApiBearerAuth('access-token')
   @Get()

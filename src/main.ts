@@ -7,6 +7,7 @@ import { AuthError } from './modules/auth/auth-error.js';
 import { ProfileDto } from './modules/users/users.dto.js';
 import { CommentDto } from './modules/videos/comments.dto.js';
 import { ConfirmDto } from './modules/account/account.dto.js';
+import { ChatSocket } from './modules/chat/chat.socket.js';
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
@@ -57,6 +58,8 @@ async function bootstrap(): Promise<void> {
     SwaggerModule.createDocument(app, documentConfig),
     { swaggerOptions: { persistAuthorization: true } },
   );
+  await app.init();
+  await app.get(ChatSocket).attach(app.getHttpServer());
   await app.listen(config.getOrThrow<number>('PORT'));
 }
 await bootstrap();

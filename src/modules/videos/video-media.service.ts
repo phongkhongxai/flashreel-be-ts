@@ -126,6 +126,53 @@ export class VideoMediaService {
   }
   async signedUrl(url: string | null): Promise<string | null> {
     if (!url) return null;
+    const key = this.mediaKey(url);
+    return this.storage.publicClient.presignedGetObject(
+      this.storage.bucket,
+      key,
+      900,
+    );
+  }
+
+  async openVideo(url: string, range?: string) {
+    const key = this.mediaKey(url);
+    if (!key.startsWith('videos/'))
+      throw new AuthError(2014, 'Cannot access file', 500);
+    const { client, bucket } = this.storage;
+    try {
+      const stat = await client.statObject(bucket, key);
+      const type = key.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4';
+      if (!range) {
+        return {
+          status: 200,
+          type,
+          length: stat.size,
+          stream: await client.getObject(bucket, key),
+        };
+      }
+      const bytes = parseByteRange(range, stat.size);
+      if (!bytes) {
+        return { status: 416, contentRange: `bytes */${stat.size}` };
+      }
+      const { start, end } = bytes;
+      const length = end - start + 1;
+      return {
+        status: 206,
+        type,
+        length,
+        contentRange: `bytes ${start}-${end}/${stat.size}`,
+        stream: await client.getPartialObject(bucket, key, start, length),
+      };
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'NoSuchKey' || code === 'NotFound')
+        throw new AuthError(2001, 'Video file not found', 404);
+      this.logger.error(`Video read failed (code: ${code ?? 'unknown'})`);
+      throw new AuthError(2014, 'Cannot access file', 502);
+    }
+  }
+
+  private mediaKey(url: string): string {
     const path = new URL(url).pathname.replace(/^\//, '');
     const prefix = this.storage.bucket + '/';
     if (!path.startsWith(prefix))
@@ -133,13 +180,23 @@ export class VideoMediaService {
     const key = decodeURIComponent(path.slice(prefix.length));
     if (!key.startsWith('videos/') && !key.startsWith('thumbnails/'))
       throw new AuthError(2014, 'Cannot access file', 500);
-    return this.storage.publicClient.presignedGetObject(
-      this.storage.bucket,
-      key,
-      900,
-    );
+    return key;
   }
   signedAvatarUrl(url: string | null): Promise<string | null> {
     return this.storage.signedAvatarUrl(url);
   }
+
+  openCover(url: string | null) {
+    return this.storage.openImage(url, 'thumbnails');
+  }
+}
+
+export function parseByteRange(range: string, size: number) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (!match || size <= 0) return null;
+  const [, first, last] = match;
+  if (!first && !last) return null;
+  const start = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  return start <= end ? { start, end } : null;
 }

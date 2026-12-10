@@ -95,7 +95,39 @@ valid for 15 minutes; the client must request a new response after expiry.
 and its hostname and port must be reachable by the client. Signatures include
 the host, so use a client-accessible hostname rather than rewriting a signed
 URL. A URL already issued can still be used until expiry after a take-down.
+Playback also returns a relative `streamUrl` for approved videos. Android uses
+this API path when the signed storage host is loopback. The API streams from
+private storage and supports HTTP byte ranges for seeking.
 Java currently supplies a fixed five-second duration rather than probing the
 uploaded video; the migrated flow retains that behavior. Video APIs have not
 yet been verified end-to-end against the existing Java database and storage.
 Video like, follow and comment APIs are outside this migration's scope.
+
+## Direct messages
+
+Apply the Prisma migrations before setting `CHAT_ENABLED=true` on the chat
+backend. Keep the feature disabled while applying the migrations. Use
+`CHAT_ALLOWED_USER_IDS` as a comma-separated account ID list for staging or a
+limited rollout. Leave the list empty to enable chat for all signed-in users.
+
+Proxy WebSocket upgrades at `/chat/ws` and include the browser origin in
+`CORS_ORIGINS`. Outside production, `CORS_ORIGINS=*` allows browser
+WebSocket origins on localhost, 127.0.0.1 and [::1]. Use HTTPS/WSS in
+deployed environments. Set `FFMPEG_PATH`
+and `FFPROBE_PATH` if the binaries are not on PATH. Chat attachments use
+the existing private bucket under the `chat/` prefix.
+
+Set `CHAT_VAPID_PUBLIC_KEY`, `CHAT_VAPID_PRIVATE_KEY` and
+`CHAT_VAPID_SUBJECT` for Web Push. Set `CHAT_FCM_SERVICE_ACCOUNT` to the
+service account JSON used by Firebase Cloud Messaging HTTP v1. Keep the
+service account and the VAPID private key in server-side secret storage.
+Use the matching Firebase app settings in the Android build. The web
+service worker is served at `/chat-push.js`.
+
+The MySQL and Redis chat integration test is opt-in. Apply the migrations
+to a dedicated MySQL schema named `flashreel_chat_test` on loopback, set
+`CHAT_TEST_DATABASE_URL` to that schema, start Redis on loopback port 6379
+and run `npm test -- --runTestsByPath src/modules/chat/chat.integration.spec.ts`.
+For media coverage, set `CHAT_TEST_MEDIA=true` with local RustFS on port
+9000 and FFmpeg and FFprobe available. The suite uses the separate
+`flashreel-chat-test` bucket.

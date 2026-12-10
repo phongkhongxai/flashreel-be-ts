@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, BadGatewayException, StreamableFile } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client } from 'minio';
 
@@ -50,21 +50,44 @@ export class StorageService {
 
   async signedAvatarUrl(url: string | null): Promise<string | null> {
     if (!url) return null;
+    const key = this.imageKey(url, 'avatars', true);
+    if (!key) return url;
+    return this.publicClient.presignedGetObject(this.bucket, key, 900);
+  }
+
+  async openImage(url: string | null, directory: 'avatars' | 'thumbnails') {
+    const key = this.imageKey(url, directory, directory === 'avatars');
+    if (!key) throw new NotFoundException('Image not found');
+    try {
+      const stat = await this.client.statObject(this.bucket, key);
+      const type = String(stat.metaData['content-type'] ?? '').toLowerCase();
+      if (!/^image\/(jpeg|png|webp|gif|avif|bmp)$/.test(type))
+        throw new NotFoundException('Image format not supported');
+      const stream = await this.client.getObject(this.bucket, key);
+      return new StreamableFile(stream, { type, length: stat.size });
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (error instanceof NotFoundException || code === 'NoSuchKey' || code === 'NotFound')
+        throw new NotFoundException('Image not found');
+      throw new BadGatewayException('Image storage unavailable');
+    }
+  }
+
+  private imageKey(url: string | null, directory: string, checkOrigin: boolean): string | null {
+    if (!url) return null;
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      return url;
+      return null;
     }
-    const prefix = `/${this.bucket}/avatars/`;
-    if (
-      !this.avatarOrigins.has(parsed.origin) ||
-      !parsed.pathname.startsWith(prefix)
-    )
-      return url;
-    const key = decodeURIComponent(
-      parsed.pathname.slice(this.bucket.length + 2),
-    );
-    return this.publicClient.presignedGetObject(this.bucket, key, 900);
+    const prefix = `/${this.bucket}/${directory}/`;
+    if (checkOrigin && !this.avatarOrigins.has(parsed.origin)) return null;
+    if (!parsed.pathname.startsWith(prefix)) return null;
+    try {
+      return decodeURIComponent(parsed.pathname.slice(this.bucket.length + 2));
+    } catch {
+      return null;
+    }
   }
 }

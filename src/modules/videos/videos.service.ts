@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, VideoStatus } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { AuthError } from '../auth/auth-error.js';
+import type { AuthPrincipal } from '../auth/auth-principal.js';
 import { VideoMediaService } from './video-media.service.js';
 import {
   activeActor,
@@ -248,6 +249,7 @@ export class VideosService {
       id: video.id,
       title: video.title,
       videoUrl: await this.media.signedUrl(video.videoUrl),
+      streamUrl: video.status === 'APPROVED' ? `/videos/${encodeURIComponent(video.id)}/stream` : null,
       coverUrl: await this.media.signedUrl(video.coverUrl),
       authorId: video.authorId,
       authorAvatar: video.author.avatarUrl
@@ -260,6 +262,21 @@ export class VideosService {
       liked: !!like,
       followingAuthor: !!follow,
     };
+  }
+
+  async stream(id: string, range?: string) {
+    const video = await this.find(id);
+    if (video.status !== 'APPROVED')
+      throw new AuthError(2006, 'Video is not approved', 400);
+    return this.media.openVideo(video.videoUrl, range);
+  }
+
+  async cover(id: string, viewer?: AuthPrincipal) {
+    const video = await this.find(id);
+    const reviewer = viewer?.scope.split(' ').some((role) => role === 'ROLE_ADMIN' || role === 'ROLE_REVIEWER');
+    if (video.status !== 'APPROVED' && video.authorId !== viewer?.userId && !reviewer)
+      throw new AuthError(2006, 'Video is not approved', 400);
+    return this.media.openCover(video.coverUrl);
   }
 
   async mine(

@@ -2,11 +2,15 @@ import {
   Controller,
   Body,
   Get,
+  Header,
+  Headers,
   HttpCode,
   Param,
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
   UseGuards,
   UploadedFile,
   UseInterceptors,
@@ -28,6 +32,7 @@ import { VideoStatus } from '@prisma/client';
 import { AuthError } from '../auth/auth-error.js';
 import { VideosService } from './videos.service.js';
 import { OptionalAccessGuard } from '../auth/optional-access.guard.js';
+import type { Response } from 'express';
 class PublishDto {
   @ApiProperty({ maxLength: 60 })
   @IsString()
@@ -203,6 +208,32 @@ export class VideosController {
   }
   @Post(':id/view') @HttpCode(204) async view(@Param('id') id: string) {
     await this.videos.view(id);
+  }
+  @Get(':id/stream')
+  @ApiOperation({ description: 'Streams an approved video and supports byte ranges.' })
+  async stream(
+    @Param('id') id: string,
+    @Headers('range') range: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.videos.stream(id, range);
+    response.status(result.status);
+    response.setHeader('Accept-Ranges', 'bytes');
+    response.setHeader('Cache-Control', 'no-store');
+    if (result.contentRange)
+      response.setHeader('Content-Range', result.contentRange);
+    if (!result.stream) return;
+    return new StreamableFile(result.stream, {
+      type: result.type,
+      length: result.length,
+    });
+  }
+  @Get(':id/cover')
+  @UseGuards(OptionalAccessGuard)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async cover(@Param('id') id: string, @Req() req: Partial<AuthenticatedRequest>) {
+    return this.videos.cover(id, req.principal);
   }
   @Get(':id/playback')
   @ApiOperation({

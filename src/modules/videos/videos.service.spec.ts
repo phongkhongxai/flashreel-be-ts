@@ -237,6 +237,7 @@ describe('VideosService', () => {
     );
     await expect(videos.playback('v')).resolves.toMatchObject({
       videoUrl: 'signed-video',
+      streamUrl: '/videos/v/stream',
       liked: false,
       followingAuthor: false,
     });
@@ -258,6 +259,7 @@ describe('VideosService', () => {
       { signedUrl } as unknown as VideoMediaService,
     );
     await expect(videos.playback('v')).rejects.toMatchObject({ status: 400 });
+    await expect(videos.stream('v')).rejects.toMatchObject({ status: 400 });
     expect(signedUrl).not.toHaveBeenCalled();
   });
 

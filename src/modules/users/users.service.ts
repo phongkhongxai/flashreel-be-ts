@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -44,6 +44,14 @@ export class UsersService {
       ...response(user),
       avatarUrl: await this.storage.signedAvatarUrl(user.avatarUrl),
     };
+  }
+  async avatar(id: string) {
+    const user = await this.db.user.findUnique({
+      where: { id },
+      select: { avatarUrl: true, enabled: true },
+    });
+    if (!user?.enabled) throw new NotFoundException('Image not found');
+    return this.storage.openImage(user.avatarUrl, 'avatars');
   }
   async register(dto: RegistrationDto) {
     if (await this.db.user.findUnique({ where: { username: dto.username } }))

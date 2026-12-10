@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { ConfigService } from '@nestjs/config';
+import { Readable } from 'node:stream';
 import { StorageService } from '../../infrastructure/storage/storage.service.js';
 import { VideoMediaService } from './video-media.service.js';
 
@@ -23,5 +24,39 @@ describe('video signed URLs', () => {
     await expect(
       service.signedUrl('http://host/other-bucket/videos/clip.mp4'),
     ).rejects.toThrow();
+  });
+});
+
+describe('video streaming', () => {
+  const url = 'http://localhost:9000/short-videos/videos/clip.mp4';
+  const getObject = jest.fn().mockImplementation(async () => Readable.from(['video']));
+  const getPartialObject = jest.fn().mockImplementation(async () => Readable.from(['deo']));
+  const service = new VideoMediaService(
+    {
+      bucket: 'short-videos',
+      client: {
+        statObject: async () => ({ size: 5 }),
+        getObject,
+        getPartialObject,
+      },
+    } as unknown as StorageService,
+    new ConfigService(),
+  );
+
+  it('supports full requests, byte ranges, and seeks past the end', async () => {
+    await expect(service.openVideo(url)).resolves.toMatchObject({
+      status: 200, type: 'video/mp4', length: 5,
+    });
+    expect(getObject).toHaveBeenCalledWith('short-videos', 'videos/clip.mp4');
+    await expect(service.openVideo(url, 'bytes=2-')).resolves.toMatchObject({
+      status: 206, contentRange: 'bytes 2-4/5', length: 3,
+    });
+    expect(getPartialObject).toHaveBeenCalledWith('short-videos', 'videos/clip.mp4', 2, 3);
+    await expect(service.openVideo(url, 'bytes=-2')).resolves.toMatchObject({
+      status: 206, contentRange: 'bytes 3-4/5', length: 2,
+    });
+    await expect(service.openVideo(url, 'bytes=5-')).resolves.toEqual({
+      status: 416, contentRange: 'bytes */5',
+    });
   });
 });
