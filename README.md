@@ -2,6 +2,14 @@
  
 This is the existing NestJS project, prepared for incremental migration from the Java backend. It contains no migrated business APIs or database models.
 
+## Repositories
+
+| Component | Repository |
+|-----------|------------|
+| 🖥 Backend | https://github.com/phongkhongxai/flashreel-be-ts |
+| 🌐 Frontend | https://github.com/phongkhongxai/flashreel-fe |
+| 📱 Android app | https://github.com/phongkhongxai/flashreel-android |
+
 ## Requirements
 
 - Node.js 24 LTS and npm
@@ -54,18 +62,30 @@ npm run lint
 npm test
 ```
 
-Prisma has a datasource but deliberately contains no business models or migrations. Analyze the actual database schema before adding models; do not run migrations against existing data until their effects have been reviewed.
-
 ## Architecture
 
-Authentication migration includes registration, login, Google OAuth, email
-verification, user profiles, roles, introspection, refresh and logout.
-Login and refresh return
-`result.accessToken` and `result.refreshToken`. Refresh accepts
-`{ "refreshToken": "..." }`. Logout accepts `accessToken` and/or
-`refreshToken` and revokes the supplied tokens. Clients must retain and
-send both tokens on logout to revoke both. This differs from the Java API.
-Email recovery endpoints accept JSON:
+Flashreel Backend is built with NestJS and organized by feature and infrastructure:
+
+- **Auth:** registration, login, Google OAuth, email verification, password recovery and JWT sessions.
+- **Users:** profiles, avatars and follow relationships.
+- **Videos:** uploads, feeds, playback, moderation and interaction counters.
+- **Interactions:** likes, comments and view tracking.
+- **Account:** account cancellation.
+- **Infrastructure:** MySQL through Prisma, Redis, SMTP email and S3-compatible object storage.
+
+### Authentication
+
+Authentication uses separate access and refresh tokens:
+
+- Login and refresh return `result.accessToken` and `result.refreshToken`.
+- Send the access token in the `Authorization: Bearer <accessToken>` header.
+- Refresh with `POST /auth/refresh` and body `{ "refreshToken": "..." }`.
+- Refresh tokens are rotated; save both tokens returned by each successful refresh.
+- Logout with `POST /auth/logout` and provide `accessToken`, `refreshToken`, or both. Send both to revoke both.
+
+### Email verification and password recovery
+
+The following endpoints accept JSON:
 
 - `POST /auth/resend-code`: `{ "email": "user@example.com" }` resends the verification code.
 - `POST /auth/forgot-password`: `{ "email": "user@example.com" }` sends a password reset code.
