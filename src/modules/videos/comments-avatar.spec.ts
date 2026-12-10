@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { CommentsService } from './comments.service.js';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import type { StorageService } from '../../infrastructure/storage/storage.service.js';
+import type { CommentUpdatesSocket } from './comment-updates.socket.js';
 
 describe('comment avatars', () => {
   it('returns a signed author avatar in comment responses', async () => {
@@ -32,6 +33,7 @@ describe('comment avatars', () => {
     const service = new CommentsService(
       db as unknown as PrismaService,
       { signedAvatarUrl } as unknown as StorageService,
+      { publish: jest.fn() } as unknown as CommentUpdatesSocket,
     );
     const response = await service.list('v1');
     expect(response.result.content[0].authorAvatar).toBe('signed-avatar');

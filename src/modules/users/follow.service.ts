@@ -6,6 +6,7 @@ import {
 } from '../../infrastructure/database/transaction.js';
 import type { AuthPrincipal } from '../auth/auth-principal.js';
 import { AuthError } from '../auth/auth-error.js';
+import { enqueueNotification } from '../notifications/notifications.service.js';
 @Injectable()
 export class FollowService {
   constructor(private readonly db: PrismaService) {}
@@ -31,6 +32,8 @@ export class FollowService {
         await tx.userFollow.create({
           data: { followerId: actor.id, authorId, createdAt: new Date() },
         });
+        await enqueueNotification(tx, { recipientId: authorId, actorId: actor.id, kind: 'FOLLOW',
+          dedupKey: 'follow:' + actor.id + ':' + authorId });
         await tx.user.update({
           where: { id: actor.id },
           data: { followingCount: { increment: 1 } },

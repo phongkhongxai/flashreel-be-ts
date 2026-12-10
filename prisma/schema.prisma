@@ -90,6 +90,9 @@ model Video {
   title        String         @db.VarChar(60)
   videoUrl     String         @map("video_url") @db.VarChar(1000)
   coverUrl     String?        @map("cover_url") @db.VarChar(1000)
+  soundId      String?        @map("sound_id") @db.VarChar(36)
+  originalVolume Int?         @map("original_volume")
+  musicVolume  Int?           @map("music_volume")
   authorId     String         @map("author_id") @db.VarChar(36)
   status       VideoStatus
   rejectReason String?        @map("reject_reason") @db.VarChar(500)
@@ -101,6 +104,7 @@ model Video {
   createdAt    DateTime       @map("created_at") @db.DateTime(6)
   updatedAt    DateTime       @map("updated_at") @db.DateTime(6)
   author       User           @relation(fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sound        Sound?         @relation(fields: [soundId], references: [id], onDelete: Restrict)
   likes        VideoLike[]
   comments     VideoComment[]
 
@@ -111,6 +115,19 @@ model Video {
   @@index([status, approvedAt, createdAt, id], map: "idx_videos_latest_cursor")
   @@index([authorId, status, createdAt, id], map: "idx_videos_my_cursor")
   @@map("videos")
+}
+
+model Sound {
+  id              String   @id @default(uuid()) @db.VarChar(36)
+  title           String   @db.VarChar(100)
+  objectKey       String   @map("object_key") @db.VarChar(160)
+  durationSeconds Float    @map("duration_seconds")
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  videos          Video[]
+
+  @@index([enabled, createdAt, id])
+  @@map("sounds")
 }
 
 model VideoLike {
@@ -156,7 +173,55 @@ model VideoComment {
   @@index([videoId, status, createdAt], map: "idx_video_comments_video_status_created")
   @@index([authorId], map: "idx_video_comments_author_id")
   @@index([videoId, createdAt, id], map: "idx_videos_comments_cursor")
+  parentCommentId String? @map("parent_comment_id") @db.VarChar(36)
+  replyToCommentId String? @map("reply_to_comment_id") @db.VarChar(36)
+  clientMutationId String? @map("client_mutation_id") @db.VarChar(36)
+  mutationHash String? @map("mutation_hash") @db.Char(64)
+  mentions Json?
+  @@index([videoId, parentCommentId, createdAt, id], map: "idx_comment_thread")
+  @@unique([authorId, clientMutationId], map: "uq_comment_mutation")
   @@map("video_comments")
+}
+
+model CommentLike {
+  commentId String @map("comment_id") @db.VarChar(36)
+  userId String @map("user_id") @db.VarChar(36)
+  @@id([commentId, userId])
+  @@map("comment_likes")
+}
+
+model Notification {
+  id BigInt @id @default(autoincrement())
+  recipientId String @map("recipient_id") @db.VarChar(36)
+  actorId String? @map("actor_id") @db.VarChar(36)
+  kind String @db.VarChar(24)
+  category String @db.VarChar(16)
+  dedupKey String @map("dedup_key") @db.VarChar(160)
+  videoId String? @map("video_id") @db.VarChar(36)
+  commentId String? @map("comment_id") @db.VarChar(36)
+  conversationId String? @map("conversation_id") @db.VarChar(36)
+  content String? @db.VarChar(500)
+  readAt DateTime? @map("read_at") @db.DateTime(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  pending Boolean @default(true)
+  @@unique([recipientId, dedupKey], map: "uq_notification_recipient_event")
+  @@index([recipientId, category, id])
+  @@index([recipientId, id])
+  @@index([pending, id])
+  @@map("notifications")
+}
+
+model NotificationCampaign {
+  id String @id @db.VarChar(36)
+  adminId String @map("admin_id") @db.VarChar(36)
+  recipientId String? @map("recipient_id") @db.VarChar(36)
+  content String @db.VarChar(500)
+  cursor String? @db.VarChar(36)
+  delivered Int @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  completedAt DateTime? @map("completed_at") @db.DateTime(6)
+  @@index([completedAt, createdAt])
+  @@map("notification_campaigns")
 }
 
 enum ChatConversationStatus {

@@ -12,6 +12,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { VideosModule } from './modules/videos/videos.module.js';
 import { AccountModule } from './modules/account/account.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -26,6 +27,7 @@ import { ChatModule } from './modules/chat/chat.module.js';
     VideosModule,
     AccountModule,
     ChatModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],

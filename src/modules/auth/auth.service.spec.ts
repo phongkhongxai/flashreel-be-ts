@@ -45,6 +45,12 @@ describe('AuthService login', () => {
     });
   });
 
+  it('rejects customer credentials on the admin login before issuing a session', async () => {
+    issue.mockClear();
+    await expect(service.login('testuser', 'password123', true)).rejects.toMatchObject({ status: 403 });
+    expect(issue).not.toHaveBeenCalled();
+  });
+
   it('exchanges a Google code and issues tokens for an existing user', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch');
     fetchMock.mockResolvedValueOnce({

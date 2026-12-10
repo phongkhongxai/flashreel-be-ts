@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { Readable } from 'node:stream';
 import { StorageService } from '../../infrastructure/storage/storage.service.js';
 import { VideoMediaService } from './video-media.service.js';
+import type { SoundsService } from './sounds.service.js';
+
+const sounds = {} as SoundsService;
 
 describe('video signed URLs', () => {
   it('signs a video object for 15 minutes and leaves null covers empty', async () => {
@@ -15,6 +18,7 @@ describe('video signed URLs', () => {
         publicClient: { presignedGetObject: sign },
       } as unknown as StorageService,
       new ConfigService(),
+      sounds,
     );
     await expect(
       service.signedUrl('http://old-host/short-videos/videos/clip.mp4'),
@@ -41,6 +45,7 @@ describe('video streaming', () => {
       },
     } as unknown as StorageService,
     new ConfigService(),
+    sounds,
   );
 
   it('supports full requests, byte ranges, and seeks past the end', async () => {

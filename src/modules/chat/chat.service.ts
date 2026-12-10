@@ -11,6 +11,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { serializable } from '../../infrastructure/database/transaction.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
 import { ChatPresence } from './chat-presence.service.js';
+import { enqueueNotification } from '../notifications/notifications.service.js';
 
 type Tx = Prisma.TransactionClient;
 type Body = Record<string, unknown>;
@@ -347,6 +348,8 @@ export class ChatService {
           sequence: next.lastSequence,
         },
       });
+      await enqueueNotification(tx, { recipientId: peerId, actorId: userId, kind: 'MESSAGE',
+        dedupKey: 'message:' + created.id, conversationId: id });
       return {
         conversationId: id,
         type: 'message',

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { StorageService } from '../../infrastructure/storage/storage.service.js';
 import { AuthError } from '../auth/auth-error.js';
+import { SoundsService, type SoundMix } from './sounds.service.js';
 
 @Injectable()
 export class VideoMediaService {
@@ -15,9 +16,10 @@ export class VideoMediaService {
   constructor(
     private readonly storage: StorageService,
     private readonly config: ConfigService,
+    private readonly sounds: SoundsService,
   ) {}
 
-  async upload(file: Express.Multer.File) {
+  async upload(file: Express.Multer.File, mix?: SoundMix) {
     if (!file?.size)
       throw new AuthError(2003, 'Video format must be MP4 or MOV', 400);
     if (file.size > 300 * 1024 * 1024)
@@ -29,11 +31,12 @@ export class VideoMediaService {
       )
     )
       throw new AuthError(2003, 'Video format must be MP4 or MOV', 400);
+    const content = mix ? await this.sounds.render(file.buffer, mix) : file.buffer;
     const videoUrl = await this.put(
       'videos',
-      file.originalname,
-      file.buffer,
-      file.mimetype,
+      mix ? file.originalname.replace(/\.[^.]+$/, '') + '.mp4' : file.originalname,
+      content,
+      mix ? 'video/mp4' : file.mimetype,
     );
     let coverUrl: string | null = null;
     let thumbnail: Buffer | undefined;
@@ -42,7 +45,7 @@ export class VideoMediaService {
       dir = await mkdtemp(join(tmpdir(), 'flashreel-video-'));
       const input = join(dir, 'input.video');
       const output = join(dir, 'thumbnail.jpg');
-      await writeFile(input, file.buffer);
+      await writeFile(input, content);
       await promisify(execFile)(
         this.config.get<string>('FFMPEG_PATH') || 'ffmpeg',
         [

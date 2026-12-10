@@ -26,9 +26,9 @@ export class AuthService {
     if (refreshToken) await this.tokens.revoke(refreshToken, 'refresh');
   }
 
-  async login(username: string, password: string) {
+  async login(username: string, password: string, adminOnly = false) {
     const user = await this.prisma.user.findUnique({
-      where: { username },
+      where: adminOnly && username.includes('@') ? { email: username } : { username },
       include: { roles: { include: { role: true } } },
     });
     if (!user) throw new AuthError(1005, 'User not existed', 404);
@@ -38,6 +38,8 @@ export class AuthService {
       throw new AuthError(1009, 'Email is not verified.', 403);
     if (!user.enabled || user.accountStatus === 'CANCELLED')
       throw new AuthError(2011, 'Account has been cancelled', 403);
+    if (adminOnly && (user.locked || !user.roles.some(({ role }) => role.name === 'ADMIN')))
+      throw new AuthError(1007, 'You do not have permission', 403);
     const pair = await this.tokens.issue({
       id: user.id,
       username: user.username,

@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, VideoStatus } from '@prisma/client';
+import { enqueueNotification } from '../notifications/notifications.service.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { AuthError } from '../auth/auth-error.js';
 import type { AuthPrincipal } from '../auth/auth-principal.js';
 import { VideoMediaService } from './video-media.service.js';
+import type { SoundMix } from './sounds.service.js';
 import {
   activeActor,
   serializable,
@@ -106,7 +108,7 @@ export class VideosService {
       throw new AuthError(2011, 'Account has been cancelled', 403);
     return user;
   }
-  async publish(username: string, title: string, file: Express.Multer.File) {
+  async publish(username: string, title: string, file: Express.Multer.File, mix?: SoundMix) {
     const author = await this.activeUser(username);
     if (!title?.trim() || title.length > 60)
       throw new AuthError(
@@ -114,13 +116,14 @@ export class VideosService {
         'Video title must be between 1 and 60 characters',
         400,
       );
-    const media = await this.media.upload(file);
+    const media = await this.media.upload(file, mix);
     const now = new Date();
     const video = await this.db.$transaction(async (tx) => {
       const video = await tx.video.create({
         data: {
           title: title.trim(),
           ...media,
+          ...mix,
           authorId: author.id,
           status: 'REVIEWING',
           likeCount: 0,
@@ -145,6 +148,7 @@ export class VideosService {
     id: string,
     title?: string,
     file?: Express.Multer.File,
+    mix?: SoundMix,
   ) {
     const user = await this.activeUser(username);
     const old = await this.find(id);
@@ -158,7 +162,7 @@ export class VideosService {
         'Video title must be between 1 and 60 characters',
         400,
       );
-    const replacement = file?.size ? await this.media.upload(file) : null;
+    const replacement = file?.size ? await this.media.upload(file, mix) : null;
     const updated = await serializable(this.db, async (tx) => {
       await activeActor(tx, user.id, username);
       const current = await tx.video.findUnique({ where: { id } });
@@ -181,6 +185,7 @@ export class VideosService {
         data: {
           title: title?.trim() || old.title,
           ...(replacement ?? {}),
+          ...(replacement && (mix ?? { soundId: null, originalVolume: null, musicVolume: null })),
           status: 'REVIEWING',
           rejectReason: null,
           approvedAt: null,
@@ -548,20 +553,26 @@ export class VideosService {
     id: string,
     action: 'approve' | 'reject' | 'take-down',
     reason?: string,
+    moderatorId?: string,
   ) {
-    await this.find(id);
     const data: Prisma.VideoUpdateInput =
       action === 'approve'
         ? { status: 'APPROVED', approvedAt: new Date(), rejectReason: null }
         : action === 'reject'
           ? { status: 'REJECTED', approvedAt: null, rejectReason: reason }
           : { status: 'TAKEN_DOWN' };
-    return this.response(
-      await this.db.video.update({
+    return this.response(await serializable(this.db, async (tx) => {
+      const previous = await tx.video.findUnique({ where: { id } });
+      if (!previous) throw new AuthError(2001, 'Video not existed', 404);
+      const updated = await tx.video.update({
         where: { id },
         data: { ...data, updatedAt: new Date() },
         include: { author: true },
-      }),
-    );
+      });
+      const kind = action === 'approve' ? 'APPROVED' : action === 'reject' ? 'REJECTED' : 'TAKEN_DOWN';
+      if (previous.status !== kind) await enqueueNotification(tx, { recipientId: updated.authorId,
+        kind, actorId: moderatorId, videoId: id, dedupKey: ['moderation', id, kind, updated.updatedAt.toISOString()].join(':') });
+      return updated;
+    }));
   }
 }

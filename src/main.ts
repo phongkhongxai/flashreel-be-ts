@@ -8,6 +8,8 @@ import { ProfileDto } from './modules/users/users.dto.js';
 import { CommentDto } from './modules/videos/comments.dto.js';
 import { ConfirmDto } from './modules/account/account.dto.js';
 import { ChatSocket } from './modules/chat/chat.socket.js';
+import { NotificationSocket } from './modules/notifications/notification.socket.js';
+import { CommentUpdatesSocket } from './modules/videos/comment-updates.socket.js';
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
@@ -60,6 +62,8 @@ async function bootstrap(): Promise<void> {
   );
   await app.init();
   await app.get(ChatSocket).attach(app.getHttpServer());
+  await app.get(NotificationSocket).attach(app.getHttpServer());
+  await app.get(CommentUpdatesSocket).attach(app.getHttpServer());
   await app.listen(config.getOrThrow<number>('PORT'));
 }
 await bootstrap();

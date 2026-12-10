@@ -22,7 +22,7 @@ import {
   ApiOperation,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   AccessGuard,
@@ -33,14 +33,42 @@ import { AuthError } from '../auth/auth-error.js';
 import { VideosService } from './videos.service.js';
 import { OptionalAccessGuard } from '../auth/optional-access.guard.js';
 import type { Response } from 'express';
-class PublishDto {
+import type { SoundMix } from './sounds.service.js';
+class SoundMixDto {
+  @IsOptional() @IsUUID()
+  soundId?: string;
+
+  @IsOptional() @Matches(/^(?:100|[1-9]?\d)$/)
+  originalVolume?: string;
+
+  @IsOptional() @Matches(/^(?:100|[1-9]?\d)$/)
+  musicVolume?: string;
+}
+
+const soundMixFields = {
+  soundId: { type: 'string', format: 'uuid' },
+  originalVolume: { type: 'string', example: '100', description: 'Original audio percent from 0 to 100' },
+  musicVolume: { type: 'string', example: '35', description: 'Added music percent from 0 to 100' },
+};
+
+function soundMix(dto: SoundMixDto): SoundMix | undefined {
+  if (dto.soundId) return {
+    soundId: dto.soundId,
+    originalVolume: Number(dto.originalVolume ?? 100),
+    musicVolume: Number(dto.musicVolume ?? 35),
+  };
+  if (dto.originalVolume != null || dto.musicVolume != null)
+    throw new AuthError(2003, 'Select a sound before changing the audio mix', 400);
+}
+
+class PublishDto extends SoundMixDto {
   @ApiProperty({ maxLength: 60 })
   @IsString()
   @MinLength(1)
   @MaxLength(60)
   title!: string;
 }
-class ResubmitDto {
+class ResubmitDto extends SoundMixDto {
   @ApiProperty({ maxLength: 60, required: false })
   @IsOptional()
   @IsString()
@@ -67,6 +95,7 @@ export class VideosController {
       properties: {
         title: { type: 'string', maxLength: 60 },
         videoFile: { type: 'string', format: 'binary' },
+        ...soundMixFields,
       },
     },
   })
@@ -77,7 +106,7 @@ export class VideosController {
   ) {
     return {
       code: 1000,
-      result: await this.videos.publish(req.principal.sub, dto.title, file),
+      result: await this.videos.publish(req.principal.sub, dto.title, file, soundMix(dto)),
     };
   }
   @Post(':id/resubmit')
@@ -94,6 +123,7 @@ export class VideosController {
       properties: {
         title: { type: 'string', maxLength: 60 },
         videoFile: { type: 'string', format: 'binary' },
+        ...soundMixFields,
       },
     },
   })
@@ -103,6 +133,9 @@ export class VideosController {
     @Body() dto: ResubmitDto,
     @UploadedFile() file?: Express.Multer.File,
   ) {
+    const mix = soundMix(dto);
+    if (mix && !file?.size)
+      throw new AuthError(2003, 'Choose a replacement video before adding a sound', 400);
     return {
       code: 1000,
       result: await this.videos.resubmit(
@@ -110,6 +143,7 @@ export class VideosController {
         id,
         dto.title,
         file,
+        mix,
       ),
     };
   }

@@ -9,6 +9,7 @@ import { UsersService } from './users.service.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { AuthError } from '../auth/auth-error.js';
 import { HttpExceptionFilter } from '../../common/filters/http-exception.filter.js';
+import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 
 describe('Users API', () => {
   let app: INestApplication;
@@ -21,7 +22,13 @@ describe('Users API', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [UsersController],
-      providers: [{ provide: UsersService, useValue: users }],
+      providers: [
+        { provide: UsersService, useValue: users },
+        {
+          provide: PrismaService,
+          useValue: { userRole: { findFirst: async () => ({ roleId: 'ADMIN' }) } },
+        },
+      ],
     })
       .overrideGuard(AccessGuard)
       .useValue({
@@ -30,6 +37,7 @@ describe('Users API', () => {
         }) => {
           context.switchToHttp().getRequest().principal = {
             sub: 'user',
+            userId: 'user-id',
             scope,
           };
           return true;

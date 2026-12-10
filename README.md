@@ -130,7 +130,8 @@ backend. Keep the feature disabled while applying the migrations. Use
 `CHAT_ALLOWED_USER_IDS` as a comma-separated account ID list for staging or a
 limited rollout. Leave the list empty to enable chat for all signed-in users.
 
-Proxy WebSocket upgrades at `/chat/ws` and include the browser origin in
+Proxy WebSocket upgrades at `/chat/ws`, `/notifications/ws` and
+`/videos/comments/ws`. Include the browser origin in
 `CORS_ORIGINS`. Outside production, `CORS_ORIGINS=*` allows browser
 WebSocket origins on localhost, 127.0.0.1 and [::1]. Use HTTPS/WSS in
 deployed environments. Set `FFMPEG_PATH`

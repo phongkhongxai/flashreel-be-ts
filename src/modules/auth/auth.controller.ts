@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   IsEmail,
   IsOptional,
@@ -7,8 +16,14 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiProperty,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
+import { AccessGuard } from './access.guard.js';
+import { AdminGuard } from './admin.guard.js';
 
 class LoginRequest {
   @ApiProperty({ example: 'johndoe' })
@@ -74,6 +89,24 @@ export class AuthController {
       code: 1000,
       result: await this.auth.login(body.username, body.password),
     };
+  }
+
+  @Post('admin/login')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async adminLogin(@Body() body: LoginRequest) {
+    return {
+      code: 1000,
+      result: await this.auth.login(body.username, body.password, true),
+    };
+  }
+
+  @Get('admin/session')
+  @UseGuards(AccessGuard, AdminGuard)
+  @ApiBearerAuth('access-token')
+  @Header('Cache-Control', 'no-store')
+  adminSession() {
+    return { code: 1000, result: { authorized: true } };
   }
 
   @Post('outbound/authentication')

@@ -6,6 +6,7 @@ import {
 } from '../../infrastructure/database/transaction.js';
 import type { AuthPrincipal } from '../auth/auth-principal.js';
 import { AuthError } from '../auth/auth-error.js';
+import { enqueueNotification } from '../notifications/notifications.service.js';
 @Injectable()
 export class VideoLikeService {
   constructor(private readonly db: PrismaService) {}
@@ -22,6 +23,8 @@ export class VideoLikeService {
         await tx.videoLike.create({
           data: { userId: actor.id, videoId: id, createdAt: new Date() },
         });
+        await enqueueNotification(tx, { recipientId: video.authorId, actorId: actor.id, kind: 'REEL_LIKE',
+          dedupKey: 'reel-like:' + actor.id + ':' + id, videoId: id });
         await tx.video.update({
           where: { id },
           data: { likeCount: { increment: 1 } },
