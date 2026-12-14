@@ -104,6 +104,7 @@ model Video {
   createdAt    DateTime       @map("created_at") @db.DateTime(6)
   updatedAt    DateTime       @map("updated_at") @db.DateTime(6)
   author       User           @relation(fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  hashtags     VideoHashtag[]
   sound        Sound?         @relation(fields: [soundId], references: [id], onDelete: Restrict)
   likes        VideoLike[]
   comments     VideoComment[]
@@ -115,6 +116,16 @@ model Video {
   @@index([status, approvedAt, createdAt, id], map: "idx_videos_latest_cursor")
   @@index([authorId, status, createdAt, id], map: "idx_videos_my_cursor")
   @@map("videos")
+}
+
+model VideoHashtag {
+  videoId String @map("video_id") @db.VarChar(36)
+  name    String @db.VarChar(60)
+  video   Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@id([videoId, name])
+  @@index([name], map: "idx_video_hashtags_name")
+  @@map("video_hashtags")
 }
 
 model Sound {

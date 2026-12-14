@@ -5,6 +5,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { AuthError } from '../auth/auth-error.js';
 import type { AuthPrincipal } from '../auth/auth-principal.js';
 import { VideoMediaService } from './video-media.service.js';
+import { videoHashtags } from './video-hashtags.js';
 import type { SoundMix } from './sounds.service.js';
 import {
   activeActor,
@@ -122,6 +123,7 @@ export class VideosService {
       const video = await tx.video.create({
         data: {
           title: title.trim(),
+          hashtags: { createMany: { data: videoHashtags(title), skipDuplicates: true } },
           ...media,
           ...mix,
           authorId: author.id,
@@ -180,10 +182,17 @@ export class VideosService {
         tx.videoLike.count({ where: { videoId: id } }),
         tx.videoComment.count({ where: { videoId: id, status: 'VISIBLE' } }),
       ]);
+      const nextTitle = title?.trim() || current.title;
       return tx.video.update({
         where: { id },
         data: {
-          title: title?.trim() || old.title,
+          title: nextTitle,
+          ...(nextTitle !== current.title && {
+            hashtags: {
+              deleteMany: {},
+              createMany: { data: videoHashtags(nextTitle), skipDuplicates: true },
+            },
+          }),
           ...(replacement ?? {}),
           ...(replacement && (mix ?? { soundId: null, originalVolume: null, musicVolume: null })),
           status: 'REVIEWING',

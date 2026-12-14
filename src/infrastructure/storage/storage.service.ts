@@ -48,6 +48,10 @@ export class StorageService {
     ]);
   }
 
+  isManagedAvatar(url: string): boolean {
+    return this.imageKey(url, 'avatars', true) !== null;
+  }
+
   async signedAvatarUrl(url: string | null): Promise<string | null> {
     if (!url) return null;
     const key = this.imageKey(url, 'avatars', true);

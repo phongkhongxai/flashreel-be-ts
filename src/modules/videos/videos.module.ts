@@ -13,6 +13,8 @@ import { VideoLikeService } from './video-like.service.js';
 import { CommentsController } from './comments.controller.js';
 import { CommentUpdatesSocket } from './comment-updates.socket.js';
 import { AdminSoundsController, SoundsController } from './sounds.controller.js';
+import { SearchController } from './search.controller.js';
+import { SearchService } from './search.service.js';
 import { SoundsService } from './sounds.service.js';
 @Module({
   imports: [PrismaModule, RedisModule, AuthModule, StorageModule],
@@ -23,6 +25,7 @@ import { SoundsService } from './sounds.service.js';
     CommentsController,
     AdminSoundsController,
     SoundsController,
+    SearchController,
   ],
   providers: [
     VideosService,
@@ -31,6 +34,7 @@ import { SoundsService } from './sounds.service.js';
     CommentsService,
     CommentUpdatesSocket,
     SoundsService,
+    SearchService,
   ],
 })
 export class VideosModule {}
